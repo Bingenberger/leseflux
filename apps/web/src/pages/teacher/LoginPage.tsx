@@ -18,7 +18,7 @@ export default function TeacherLoginPage() {
     setLoading(true)
     try {
       const { data } = await loginTeacher(email, password)
-      setAuth(data.user, data.token)
+      setAuth(data.user)
       navigate('/teacher/dashboard', { replace: true })
     } catch {
       setError('E-Mail-Adresse oder Passwort ungültig.')

@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import type { Prisma } from '@prisma/client'
 import argon2 from 'argon2'
 import {
+  ImportAntonSchema,
   CreateClassSchema,
   CreateStudentSchema,
   CreateTeacherSchema,
@@ -181,7 +182,8 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
       where: isAdmin ? { id } : { id, teacherId: req.user.userId },
       include: {
         students: {
-          include: { progress: true },
+          select: {id:true,role:true,displayName:true,classId:true,birthYear:true,createdAt:true,
+            loginCode:true,sessionTemplateId:true,progress:true},
           orderBy: { displayName: 'asc' },
         },
         sessionTemplate: true,
@@ -284,30 +286,45 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.status(400).send({ error: 'Einwilligung der Erziehungsberechtigten fehlt' })
     }
 
+    const classId=body.data.classId
+    if(!classId && req.user.role!=='ADMIN')
+      return reply.status(400).send({error:'Eigene Klasse erforderlich'})
+    if(classId){
+      const target=await fastify.prisma.class.findFirst({
+        where:req.user.role==='ADMIN'?{id:classId}:{id:classId,teacherId:req.user.userId},
+        select:{id:true},
+      })
+      if(!target)return reply.status(404).send({error:'Klasse nicht gefunden'})
+    }
+
     // Anton-QR oder eigener generierter Token
     const qrToken = body.data.existingQrToken ?? generateQrToken()
     const qrTokenHash = hashQrToken(qrToken)
 
     const loginCode = generateLoginCode()
 
-    const student = await fastify.prisma.user.create({
+    const student = await fastify.prisma.$transaction(async tx=>{
+    const created = await tx.user.create({
       data: {
         role: 'CHILD',
         displayName: body.data.displayName,
         classId: body.data.classId ?? null,
         birthYear: body.data.birthYear ?? null,
         qrTokenHash,
-        qrTokenRaw: qrToken,
+        qrTokenRaw: null,
         loginCode,
       },
     })
 
-    await fastify.prisma.userProgress.create({
-      data: { userId: student.id, fadingTargetWpm: 60 },
+    await tx.userProgress.create({
+      data: { userId: created.id, fadingTargetWpm: 60 },
     })
 
-    await writeAuditLog(fastify.prisma, 'student.create', req.user.userId, student.id, {
+    await writeAuditLog(tx, 'student.create', req.user.userId, created.id, {
       parentalConsentDate: body.data.parentalConsentDate,
+    })
+
+    return created
     })
 
     // QR-Token wird nur einmalig zurückgegeben und nicht erneut abrufbar
@@ -340,7 +357,7 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
       const qrToken = generateQrToken()
       const qrTokenHash = hashQrToken(qrToken)
 
-      await fastify.prisma.user.update({ where: { id }, data: { qrTokenHash, qrTokenRaw: qrToken } })
+      await fastify.prisma.user.update({ where: { id }, data: { qrTokenHash, qrTokenRaw: null } })
       await writeAuditLog(fastify.prisma, 'student.qr_regenerate', req.user.userId, id)
 
       return { qrToken }
@@ -352,7 +369,7 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
     { preHandler: fastify.authenticateTeacher },
     async (req, reply) => {
       const { id } = req.params as { id: string }
-      const BodySchema = z.object({ qrToken: z.string().min(1) })
+      const BodySchema = z.object({ qrToken: z.string().min(1).max(4096) })
       const body = BodySchema.safeParse(req.body)
       if (!body.success) return reply.status(400).send({ error: 'Ungültige Eingabe' })
 
@@ -365,7 +382,7 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
       const qrTokenHash = hashQrToken(body.data.qrToken)
       await fastify.prisma.user.update({
         where: { id },
-        data: { qrTokenHash, qrTokenRaw: body.data.qrToken },
+        data: { qrTokenHash, qrTokenRaw: null },
       })
       await writeAuditLog(fastify.prisma, 'student.qr_set_manual', req.user.userId, id)
 
@@ -385,7 +402,15 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
       })
       if (!student) return reply.status(404).send({ error: 'Schüler nicht gefunden' })
 
-      await fastify.prisma.user.delete({ where: { id } })
+      await fastify.prisma.$transaction(async tx=>{
+        await tx.diagnosticAnswer.deleteMany({where:{result:{userId:id}}})
+        await tx.diagnosticResult.deleteMany({where:{userId:id}})
+        await tx.exerciseRun.deleteMany({where:{session:{userId:id}}})
+        await tx.trainingSession.deleteMany({where:{userId:id}})
+        await tx.userProgress.deleteMany({where:{userId:id}})
+        await tx.groupMember.deleteMany({where:{userId:id}})
+        await tx.user.delete({where:{id}})
+      })
       await writeAuditLog(fastify.prisma, 'student.delete', req.user.userId, id)
 
       return { ok: true }
@@ -427,7 +452,7 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
       id: student.id,
       displayName: student.displayName,
       loginCode: student.loginCode ?? null,
-      qrTokenRaw: student.qrTokenRaw ?? null,
+      qrTokenRaw: null,
       classId: student.classId,
       className: student.class?.name ?? null,
       classSessionTemplateId: student.class?.sessionTemplateId ?? null,
@@ -473,7 +498,8 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
     return fastify.prisma.user.update({
       where: { id },
       data: { sessionTemplateId: body.data.sessionTemplateId },
-      include: { sessionTemplate: true },
+      select: {id:true,role:true,displayName:true,classId:true,birthYear:true,createdAt:true,
+        sessionTemplateId:true,sessionTemplate:true},
     })
   })
 
@@ -1374,23 +1400,17 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
     '/students/import-anton',
     { preHandler: fastify.authenticateTeacher },
     async (req, reply) => {
-      const RequestSchema = z.object({
-        defaultClassId: z.string().optional(),
-        rows: z.array(
-          z.object({
-            vorname: z.string().min(1),
-            nachname: z.string().optional().default(''),
-            klasse: z.string().optional().default(''),
-            antonCode: z.string().min(1),
-            schuljahr: z.string().optional(),
-          }),
-        ),
-      })
-      const body = RequestSchema.safeParse(req.body)
+      const body = ImportAntonSchema.safeParse(req.body)
       if (!body.success) {
         return reply.status(400).send({ error: 'Ungültiges Format', issues: body.error.issues })
       }
       const { rows: importRows, defaultClassId } = body.data
+      if(defaultClassId) {
+        const allowed=await fastify.prisma.class.findFirst({where:req.user.role==='ADMIN'
+          ?{id:defaultClassId}:{id:defaultClassId,teacherId:req.user.userId}})
+        if(!allowed)return reply.status(404).send({error:'Klasse nicht gefunden'})
+      }
+
 
       let imported = 0
       const skipped: string[] = []
@@ -1423,7 +1443,7 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
 
         const existing = await fastify.prisma.user.findUnique({ where: { qrTokenHash } })
         if (existing) {
-          skipped.push(`${row.vorname} (${antonCode}): bereits vorhanden`)
+          skipped.push('Bereits vorhanden')
           continue
         }
 
@@ -1433,14 +1453,16 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
           : (defaultClassId ?? (await getOrCreateClass('Importiert', row.schuljahr)))
         const loginCode = generateLoginCode()
 
-        const student = await fastify.prisma.user.create({
+        await fastify.prisma.$transaction(async tx=>{
+        const student = await tx.user.create({
           data: { role: 'CHILD', displayName, classId, qrTokenHash, loginCode },
         })
-        await fastify.prisma.userProgress.create({
+        await tx.userProgress.create({
           data: { userId: student.id, fadingTargetWpm: 60 },
         })
-        await writeAuditLog(fastify.prisma, 'student.import_anton', req.user.userId, student.id, {
-          antonCode,
+        await writeAuditLog(tx, 'student.import_anton', req.user.userId, student.id, {
+          parentalConsentDate: body.data.parentalConsentDate,
+        })
         })
         imported++
       }
@@ -1452,7 +1474,7 @@ const teacherRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.patch('/me/password', { preHandler: fastify.authenticateTeacher }, async (req, reply) => {
     const BodySchema = z.object({
       currentPassword: z.string().min(1),
-      newPassword: z.string().min(8, 'Neues Passwort muss mindestens 8 Zeichen haben.'),
+      newPassword: z.string().min(8, 'Neues Passwort muss mindestens 8 Zeichen haben.').max(128),
     })
     const body = BodySchema.safeParse(req.body)
     if (!body.success) return reply.status(400).send({ error: body.error.issues[0]?.message ?? 'Ungültige Eingabe' })

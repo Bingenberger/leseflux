@@ -39,7 +39,7 @@ export default function ChildLoginPage() {
         const isLoginCode = /^[A-Z0-9]{4,8}$/i.test(s) && !s.includes('/')
         const loginFn = isLoginCode ? () => loginChildCode(s.toUpperCase()) : () => loginChild(s)
         const { data } = await loginFn()
-        setAuth(data.user, data.token)
+        setAuth(data.user)
         navigate('/child/home', { replace: true })
       } catch {
         setScanState('error')
@@ -60,7 +60,7 @@ export default function ChildLoginPage() {
     setCodeLoading(true)
     try {
       const { data } = await loginChildCode(trimmed)
-      setAuth(data.user, data.token)
+      setAuth(data.user)
       navigate('/child/home', { replace: true })
     } catch {
       setCodeError('Code nicht gefunden. Bitte frag deine Lehrerin / deinen Lehrer.')

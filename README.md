@@ -33,7 +33,7 @@ Das Zieltempo (WPM – Wörter pro Minute) wird **automatisch angepasst**:
 
 ### Datenschutz (DSGVO)
 
-Die App ist für den Einsatz mit Kindern konzipiert und verarbeitet bewusst minimale Daten: Kinder werden nur mit Spitznamen angelegt, Logins erfolgen per QR-Code ohne E-Mail-Adresse, und alle gespeicherten Token sind als SHA-256-Hash abgelegt.
+Die App ist für den Einsatz mit Kindern konzipiert und verarbeitet bewusst minimale Daten: Kinder werden nur mit Spitznamen angelegt, Logins erfolgen per QR-Code ohne E-Mail-Adresse, und neue QR-Zugänge werden nur als SHA-256-Hash abgelegt. Historische Rohwerte werden bei Migrationen erhalten und aus API-Antworten ausgeblendet; ihre Bereinigung ist vor einer realen Datenübernahme separat zu prüfen.
 
 ---
 
@@ -72,103 +72,10 @@ Welche Übungen in welcher Reihenfolge und Dauer erscheinen, steuert eine **Sitz
 
 ---
 
-## 3. Installation
+## 3. Installation und Betrieb
 
-### Voraussetzungen
-
-- Docker Desktop (oder Docker Engine + Compose)
-- Node.js 20 + npm 10
-- Freier Port 5173 (Frontend), 3001 (Backend), 5433 (Datenbank)
-
-### Schritt für Schritt
-
-```bash
-# 1. Repository klonen
-git clone <repo-url>
-cd Lesefluss
-
-# 2. Umgebungsvariablen anlegen
-cp .env.example .env
-```
-
-In `.env` mindestens anpassen:
-
-```env
-JWT_SECRET=langer_zufaelliger_string   # zwingend erforderlich
-DATABASE_URL=postgresql://leseflux:password@localhost:5433/leseflux
-CORS_ORIGIN=http://localhost:5173
-```
-
-```bash
-# 3. Datenbank starten
-docker-compose up -d postgres
-
-# 4. Abhängigkeiten installieren
-npm install
-
-# 5. Datenbankschema migrieren
-npm run db:migrate
-
-# 6. Basisdaten einspielen (Diagnostiksätze, Demo-Lehrkraft, Demo-Schüler)
-npm run db:seed
-
-# 7. Entwicklungsserver starten (Frontend + Backend parallel)
-npm run dev
-```
-
-| Dienst | URL |
-|---|---|
-| Frontend | http://localhost:5173 |
-| Backend | http://localhost:3001 |
-
-**Demo-Zugangsdaten** (nach `db:seed`):
-- Lehrkraft: `demo@leseflux.schule` / `Lehrer1234!`
-- Schüler-QR-Token: wird beim Seed im Terminal ausgegeben
-
-### Texte und Wortblitz-Wörter importieren
-
-Im Ordner `packages/text/` liegen fertige Importdateien:
-
-```bash
-# Lesetexte importieren
-npm run seed:texts -- ./packages/text/texte.json
-
-# Wortblitz-Wörter importieren (über das Admin-Dashboard oder direkt)
-npx tsx apps/api/scripts/seedFlashWords.ts
-```
-
-Alternativ können Texte und Wörter im Lehrer- bzw. Admin-Dashboard über den Menüpunkt **Texte** bzw. **Wortblitz** als JSON-Datei hochgeladen werden. Das Format:
-
-**Texte** (`packages/text/texte.json`):
-```json
-[
-  {
-    "title": "Der Igel",
-    "content": "Der kleine Igel Fritz sucht...",
-    "targetLevel": 2,
-    "questions": [
-      { "question": "Was sucht der Igel?", "options": ["Futter", "Wasser", "Blätter"], "correctIndex": 0 }
-    ]
-  }
-]
-```
-`targetLevel`: `2` = Klasse 2, `3` = Klasse 3, `4` = Klasse 4
-
-**Wortblitz-Wörter** (`packages/text/wortblitz1.json`):
-```json
-[
-  { "word": "Haus", "syllables": 1, "difficultyLevel": 1, "distractors": ["Hans", "Hase"] }
-]
-```
-
-### Produktion (Docker)
-
-```bash
-docker-compose up -d    # startet postgres + api + web + nginx
-docker-compose build    # Images neu bauen nach Code-Änderungen
-```
-
-TLS: Let's-Encrypt-Zertifikate nach `nginx/certs/` legen (`fullchain.pem`, `privkey.pem`).
+Die geprüften Compose-, Migrations-, Erstzugangs- und Sicherungsschritte stehen in
+[PLATFORM.md](PLATFORM.md). Es gibt keine Demo-Konten oder gedruckten Zugangsdaten.
 
 ---
 

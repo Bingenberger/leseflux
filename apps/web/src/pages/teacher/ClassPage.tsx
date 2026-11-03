@@ -20,6 +20,7 @@ function AntonImportModal({
   const [text, setText] = useState('')
   const [result, setResult] = useState<{ imported: number; skipped: string[] } | null>(null)
   const [error, setError] = useState('')
+  const [consent,setConsent]=useState(false)
 
   const mutation = useMutation({
     mutationFn: importAntonStudents,
@@ -40,6 +41,7 @@ function AntonImportModal({
 
   const handleImport = () => {
     setError('')
+    if(!consent){setError('Bitte die vorliegenden Einwilligungen bestätigen.');return}
     let rows: ReturnType<typeof normalizeAntonRow>[] = []
 
     // JSON-Array
@@ -64,7 +66,7 @@ function AntonImportModal({
       return
     }
 
-    mutation.mutate({ defaultClassId: classId, rows: valid })
+    mutation.mutate({defaultClassId:classId,rows:valid,parentalConsentDate:new Date().toISOString()})
   }
 
   return (
@@ -120,6 +122,10 @@ JSON:
           placeholder="CSV oder JSON hier einfügen..."
         />
 
+        <label className="flex gap-3 text-sm">
+          <input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} />
+          Für alle importierten Kinder liegt die schriftliche Einwilligung der Erziehungsberechtigten vor.
+        </label>
         {error && <p className="text-red-500 text-sm">{error}</p>}
 
         {result && (
@@ -142,7 +148,7 @@ JSON:
             {result ? 'Schließen' : 'Abbrechen'}
           </button>
           {!result && (
-            <Button icon="uploadSimple" onClick={handleImport} disabled={mutation.isPending || !text.trim()}>
+            <Button icon="uploadSimple" onClick={handleImport} disabled={mutation.isPending || !text.trim() || !consent}>
               {mutation.isPending ? 'Importiere...' : 'Importieren'}
             </Button>
           )}

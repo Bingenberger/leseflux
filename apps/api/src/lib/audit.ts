@@ -12,7 +12,7 @@ export type AuditAction =
   | 'user.password_changed'
 
 export async function writeAuditLog(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, 'auditLog'>,
   action: AuditAction,
   actorId: string | null,
   targetId: string | null,

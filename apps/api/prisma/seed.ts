@@ -1,85 +1,16 @@
 import { PrismaClient } from '@prisma/client'
-import argon2 from 'argon2'
-import { hashQrToken, generateQrToken, generateLoginCode } from '../src/lib/qr.js'
 
 const prisma = new PrismaClient()
 
 async function main() {
-  // Admin-Account
-  const adminPw = await argon2.hash('Admin1234!')
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@leseflux.schule' },
-    update: {},
-    create: {
-      role: 'ADMIN',
-      displayName: 'Administrator',
-      email: 'admin@leseflux.schule',
-      passwordHash: adminPw,
-    },
-  })
-
-  // Demo-Lehrerin
-  const teacherPw = await argon2.hash('Lehrer1234!')
-  const teacher = await prisma.user.upsert({
-    where: { email: 'demo@leseflux.schule' },
-    update: {},
-    create: {
-      role: 'TEACHER',
-      displayName: 'Frau Musterfrau',
-      email: 'demo@leseflux.schule',
-      passwordHash: teacherPw,
-    },
-  })
-
-  // Demo-Klasse
-  const demoClass = await prisma.class.upsert({
-    where: { id: 'demo-class-0000-0000-0000-000000000001' },
-    update: {},
-    create: {
-      id: 'demo-class-0000-0000-0000-000000000001',
-      name: '3a',
-      schoolYear: '2025/26',
-      teacherId: teacher.id,
-    },
-  })
-
-  // Demo-Schüler
-  const demoQrToken = generateQrToken()
-  const demoQrHash = hashQrToken(demoQrToken)
-  const demoLoginCode = generateLoginCode()
-  const demoStudent = await prisma.user.upsert({
-    where: { email: 'demo-schueler@leseflux.intern' },
-    update: {},
-    create: {
-      role: 'CHILD',
-      displayName: 'Mia',
-      email: 'demo-schueler@leseflux.intern',
-      classId: demoClass.id,
-      qrTokenHash: demoQrHash,
-      loginCode: demoLoginCode,
-    },
-  })
-  await prisma.userProgress.upsert({
-    where: { userId: demoStudent.id },
-    update: {},
-    create: { userId: demoStudent.id, fadingTargetWpm: 60 },
-  })
-
+  const useDefault=!(await prisma.sessionTemplate.findFirst({where:{isDefault:true,teacherId:null}}))
   await prisma.sessionTemplate.upsert({
     where: { id: 'standard-12-min' },
-    update: {
-      name: 'Standard 12 Min',
-      isDefault: true,
-      blocks: [
-        { type: 'FLASH_WORD', targetDurationSec: 120 },
-        { type: 'FADING', targetDurationSec: 600 },
-        { type: 'CLOZE', targetDurationSec: 180 },
-      ],
-    },
+    update: {},
     create: {
       id: 'standard-12-min',
       name: 'Standard 12 Min',
-      isDefault: true,
+      isDefault: useDefault,
       blocks: [
         { type: 'FLASH_WORD', targetDurationSec: 120 },
         { type: 'FADING', targetDurationSec: 600 },
@@ -90,15 +21,7 @@ async function main() {
 
   await prisma.sessionTemplate.upsert({
     where: { id: 'measurement-day' },
-    update: {
-      name: 'Messtag',
-      isDefault: false,
-      blocks: [
-        { type: 'FLASH_WORD', targetDurationSec: 120 },
-        { type: 'SELF_PACED', targetDurationSec: 600 },
-        { type: 'CLOZE', targetDurationSec: 180 },
-      ],
-    },
+    update: {},
     create: {
       id: 'measurement-day',
       name: 'Messtag',
@@ -129,7 +52,7 @@ async function main() {
   for (const word of FLASH_WORDS) {
     await prisma.flashWord.upsert({
       where: { word: word.word },
-      update: word,
+      update: {},
       create: word,
     })
   }
@@ -310,13 +233,6 @@ async function main() {
     }
   }
 
-  console.log('Seed abgeschlossen.')
-  console.log(`Demo-Lehrer: demo@leseflux.schule / Lehrer1234!`)
-  console.log(`Admin: admin@leseflux.schule / Admin1234!`)
-  console.log(`Demo-Schüler QR-Token: ${demoQrToken}`)
-  console.log(`Demo-Schüler Login-Code: ${demoLoginCode}`)
+  console.log('Content initialized; no accounts created.')
 }
-
-main()
-  .catch(console.error)
-  .finally(() => prisma.$disconnect())
+main().catch(()=>{console.error('Content job failed');process.exitCode=1}).finally(()=>prisma.$disconnect())

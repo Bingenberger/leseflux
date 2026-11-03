@@ -22,6 +22,7 @@ model User {
 
   class        Class?             @relation("ClassStudents", fields: [classId], references: [id])
   sessionTemplate SessionTemplate? @relation("StudentSessionTemplate", fields: [sessionTemplateId], references: [id])
+  authSessions AuthSession[]
   teacherOf    Class[]            @relation("TeacherClasses")
   groupMembers GroupMember[]
   progress     UserProgress?
@@ -294,4 +295,14 @@ model SystemSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+model AuthSession {
+  idHash    String   @id
+  userId    String
+  version   String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+  @@index([expiresAt])
 }

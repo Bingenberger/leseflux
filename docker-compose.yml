@@ -1,53 +1,56 @@
 services:
   postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
+    image: postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
+    restart: "no"
     environment:
-      POSTGRES_DB: leseflux
-      POSTGRES_USER: leseflux
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-admin
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5433:5432"
+      - ./docker/init-postgres.sh:/docker-entrypoint-initdb.d/01-leseflux.sh:ro
+      - ${LESEFLUX_SECRETS_DIR:?private credential directory required}/db-admin:/run/secrets/db-admin:ro
+      - ${LESEFLUX_SECRETS_DIR}/db-app:/run/secrets/db-app:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U leseflux"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    restart: unless-stopped
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U postgres -d leseflux]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    logging: &logs
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+  app:
+    build: {context: ., target: runtime}
+    image: leseflux:0.1.0-dev
+    restart: "no"
+    user: "10001:10001"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    mem_limit: 768m
+    cpus: 1
+    pids_limit: 128
+    stop_grace_period: 30s
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["127.0.0.1:${LESEFLUX_PORT:-3001}:3001"]
     environment:
-      DATABASE_URL: postgresql://leseflux:${POSTGRES_PASSWORD}@postgres:5432/leseflux
-      JWT_SECRET: ${JWT_SECRET}
       NODE_ENV: production
       PORT: 3001
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  web:
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
-    restart: unless-stopped
-
-  nginx:
-    image: nginx:alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
+      HOST: 0.0.0.0
+      DATABASE_URL_FILE: /run/secrets/database-url
+      JWT_SECRET_FILE: /run/secrets/jwt-key
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3001}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-127.0.0.1}
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/certs:/etc/nginx/certs:ro
-    depends_on:
-      - api
-      - web
-
+      - ${LESEFLUX_SECRETS_DIR}/database-url:/run/secrets/database-url:ro
+      - ${LESEFLUX_SECRETS_DIR}/jwt-key:/run/secrets/jwt-key:ro
+    logging: *logs
 volumes:
   postgres_data:

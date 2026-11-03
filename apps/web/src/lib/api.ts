@@ -1,9 +1,10 @@
 import axios from 'axios'
+import type { ImportAntonInput,LoginResponse,User } from '@leseflux/shared'
 
 export const api = axios.create({
   baseURL: '/api',
   withCredentials: true,
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', 'X-Leseflux-Request': '1' },
 })
 
 api.interceptors.response.use(
@@ -19,13 +20,13 @@ api.interceptors.response.use(
 // ── Auth ──────────────────────────────────────────────────────────────────
 
 export const loginChild = (qrToken: string) =>
-  api.post<{ token: string; user: AuthUser }>('/auth/login-child', { qrToken })
+  api.post<LoginResponse>('/auth/login-child', { qrToken })
 
 export const loginChildCode = (loginCode: string) =>
-  api.post<{ token: string; user: AuthUser }>('/auth/login-child-code', { loginCode })
+  api.post<LoginResponse>('/auth/login-child-code', { loginCode })
 
 export const loginTeacher = (email: string, password: string) =>
-  api.post<{ token: string; user: AuthUser }>('/auth/login-teacher', { email, password })
+  api.post<LoginResponse>('/auth/login-teacher', { email, password })
 
 export const logout = () => api.post('/auth/logout')
 
@@ -136,10 +137,8 @@ export const deleteText = (id: string) => api.delete(`/teacher/texts/${id}`)
 export const saveClozeTemplate = (id: string, data: SaveClozeTemplateInput) =>
   api.post<ClozeTemplateDetail>(`/teacher/texts/${id}/cloze-template`, data)
 
-export const importAntonStudents = (payload: {
-  defaultClassId?: string
-  rows: { vorname: string; nachname?: string; klasse?: string; antonCode: string; schuljahr?: string }[]
-}) => api.post<{ imported: number; skipped: string[] }>('/teacher/students/import-anton', payload)
+export const importAntonStudents=(payload:ImportAntonInput)=>
+  api.post<{imported:number;skipped:string[]}>('/teacher/students/import-anton',payload)
 
 export const importFlashWords = (data: ImportFlashWordInput[]) =>
   api.post<{ imported: number; updated: number }>('/teacher/flash-words/import', data)
@@ -302,13 +301,7 @@ export const finishDiagnostic = (resultId: string, data: FinishDiagnosticPayload
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
-export interface AuthUser {
-  id: string
-  role: 'CHILD' | 'TEACHER' | 'ADMIN'
-  displayName: string
-  email?: string | null
-  classId?: string | null
-}
+export type AuthUser=User
 
 export interface SessionQuestion {
   id: string

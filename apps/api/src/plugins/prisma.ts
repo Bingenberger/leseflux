@@ -10,10 +10,9 @@ declare module 'fastify' {
 
 const prismaPlugin: FastifyPluginAsync = fp(async (fastify) => {
   const prisma = new PrismaClient({
-    log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
+    log: [],
   })
 
-  await prisma.$connect()
 
   fastify.decorate('prisma', prisma)
 

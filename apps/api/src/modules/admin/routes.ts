@@ -97,7 +97,7 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
       const UpdateSchema = z.object({
         displayName: z.string().min(1).optional(),
         email: z.string().email().optional(),
-        password: z.string().min(8).optional(),
+        password: z.string().min(8).max(128).optional(),
       })
       const body = UpdateSchema.safeParse(req.body)
       if (!body.success) return reply.status(400).send({ error: 'Ungültige Eingabe' })
@@ -149,7 +149,7 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
         z.object({
           displayName: z.string().min(1),
           email: z.string().email(),
-          password: z.string().min(8),
+          password: z.string().min(8).max(128),
         }),
       )
       const body = ImportSchema.safeParse(req.body)

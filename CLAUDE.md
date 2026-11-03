@@ -55,7 +55,7 @@ npm run seed:texts -- ./path.json  # Import text JSON batch file
 
 ### Docker (production)
 ```bash
-docker-compose up -d            # Start postgres + api + web + nginx
+docker compose up -d --wait     # Explicit migration and personal setup first: PLATFORM.md
 docker-compose build            # Rebuild images
 ```
 
@@ -84,7 +84,7 @@ Runs server-side after every `POST /api/training/finish`. Adjusts `UserProgress.
 
 ## Auth Flow
 
-- **Children**: scan QR → `POST /api/auth/login-child` → backend SHA-256 hashes token → looks up `users.qrTokenHash` → JWT (24 h) as HTTP-only cookie + body
+- **Children**: scan QR → `POST /api/auth/login-child` → backend SHA-256 hashes token → looks up `users.qrTokenHash` → JWT (24 h) as HTTP-only cookie only; persistent hashed session ID and credential version checked on every request
 - **Teachers**: email + password → `POST /api/auth/login-teacher` → argon2 verify → JWT (8 h)
 - **Anton integration**: QR content is used as an opaque unique string only. No connection to Anton servers, ever.
 - **CSRF protection** on all state-changing routes; **Helmet.js** for security headers; **rate limiting** 10/min on login endpoints.
@@ -99,7 +99,7 @@ Runs server-side after every `POST /api/training/finish`. Adjusts `UserProgress.
 
 ## UI Conventions
 
-- **Fonts**: Atkinson Hyperlegible (default), OpenDyslexic (LRS toggle)
+- **Fonts**: local assets or system fallback; no Google font requests. Optional missing OpenDyslexic assets are not downloaded.
 - **Colours**: Primary `#3674B5`, Success `#578E7E`, Background `#FBF8EF` (cream — not pure white), Warning `#E97A0C`
 - **Touch targets**: minimum 56 × 56 px buttons
 - **Child UI**: positive-only feedback — never "Falsch", always "Schau noch mal genau hin!"
@@ -124,7 +124,7 @@ Run `npm run seed:texts -- ./texte/klasse-2.json`. LIX is computed automatically
 
 Critical for this children's app:
 - Children have **display names only** (Spitznamen) — no surname, no real name required
-- QR tokens stored as SHA-256 hash only
+- New QR tokens stored as SHA-256 hash only; preserve existing cards/legacy qrTokenRaw and audit values during migration, hide raw values in API projections, and review legacy cleanup separately before real data adoption
 - All IDs are UUIDs
 - Before creating a child account, teacher **must** confirm parental consent (checkbox + timestamp written to audit log)
 - Data export: JSON per child (Art. 15), CSV (Art. 20)
@@ -154,3 +154,7 @@ Implement phase by phase. Each phase should be a coherent PR/commit set. Do not 
 3. Sound effects: on/off toggle? (default: off)
 4. PWA / offline support (recommended for Phase 4)
 5. Multi-tenant vs single-tenant (recommendation: single-tenant per server instance for MVP)
+
+## Container contract
+
+See PLATFORM.md for explicit migration/content jobs and interactive personal setup. No default accounts. DATABASE_URL/JWT_SECRET support mutually exclusive _FILE alternatives. Browser responses contain only shared LoginResponse user data; no JWT in body or LocalStorage. Unsafe requests require X-Leseflux-Request: 1 and exact configured Origin when present.

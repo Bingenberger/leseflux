@@ -315,7 +315,7 @@ export default function StudentDetailPage() {
                   </p>
                   {qrTokenEdit === null ? (
                     <p className="font-mono text-sm text-gray-800 break-all">
-                      {student.qrTokenRaw ?? <span className="text-gray-400 italic">nicht gesetzt</span>}
+                      {student.qrTokenRaw ?? <span className="text-gray-400 italic">nicht erneut abrufbar; vorhandene Karte aufbewahren</span>}
                     </p>
                   ) : (
                     <input
