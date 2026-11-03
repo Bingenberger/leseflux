@@ -2,9 +2,9 @@ const fs=require('node:fs');
 const tty=require('node:tty');
 const {load}=require('./credentials.cjs');
 async function password(fd,label) {
- fs.writeSync(fd,label);
  const input=new tty.ReadStream(fd);
  input.setRawMode(true);input.resume();
+ fs.writeSync(fd,label);
  let value='';
  return new Promise((resolve,reject)=>{
   const receive=chunk=>{
@@ -15,7 +15,7 @@ async function password(fd,label) {
     else if(value.length<128&&character>=' ')value+=character;
    }
   };
-  function finish(){input.off('data',receive);input.setRawMode(false);input.pause();fs.writeSync(fd,'\n');}
+  function finish(){input.off('data',receive);input.setRawMode(false);input.pause();input.unref();fs.writeSync(fd,'\n');}
   input.on('data',receive);
  });
 }
