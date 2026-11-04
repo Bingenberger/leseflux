@@ -4,6 +4,48 @@ Tablet-optimierte Web-App zum Training der Leseflüssigkeit für Grundschulkinde
 
 ---
 
+<!-- schulplattform:installation -->
+## Installation
+
+### Im Rahmen der Schulplattform
+
+Empfohlen für den Schulserver: Die [Schulplattform](https://github.com/Bingenberger/schulplattform) installiert diese App zusammen mit den
+anderen Schul-Apps auf einem leeren Ubuntu-24.04-Server, mit eigener Subdomain, TLS-Zertifikat, Mailversand,
+Sicherung und Dashboard. Sie verwendet das signierte Release-Image `ghcr.io/bingenberger/leseflux`
+und die unveränderte `docker-compose.yml` dieses Repositorys plus eine Override-Datei.
+
+1. In der Plattformkonfiguration (`./install.sh configure` bzw. `/etc/schulplattform/platform.toml`)
+   unter `[apps.leseflux]` `enabled = true` und den Hostnamen setzen, z. B. `lesen.ihre-schule.de`,
+   und beim DNS-Provider einen A-Eintrag auf den Server anlegen.
+2. `./install.sh apply …` installiert die App. Migration, Proxy, Zertifikat und Sicherung übernimmt die Plattform.
+3. `./install.sh app-setup leseflux` legt die persönliche Erstadministration an (`node scripts/setup-admin.cjs E-MAIL NAME`, Passwort verdeckt am Terminal).
+4. Daten vom bisherigen Server übernehmen: `./install.sh import leseflux …` nach dem
+   [Umzugs-Runbook](https://github.com/Bingenberger/schulplattform/blob/main/docs/betrieb/umzug.md).
+
+### Standalone mit Docker Compose
+
+Ohne Plattform, z. B. zum Ausprobieren oder für einen eigenen Server mit eigenem Proxy.
+Benötigt Docker Engine mit Compose v2 (amd64). Die App lauscht danach nur auf `http://127.0.0.1:3001`.
+
+```sh
+python3 prepare_secrets.py
+export LESEFLUX_SECRETS_DIR="$PWD/.private"
+export CORS_ORIGIN=http://localhost:3001 COOKIE_SECURE=false   # nur lokal ohne TLS
+docker compose build app
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps app node scripts/platform-migrate.cjs
+docker compose run --rm --no-deps app node scripts/content.cjs
+docker compose run --rm --no-deps app node scripts/setup-admin.cjs admin@example.org "Persönlicher Name"
+docker compose up -d --wait app
+```
+
+Statt selbst zu bauen, kann das veröffentlichte Image verwendet werden (dann `docker compose build` weglassen):
+
+```sh
+docker pull ghcr.io/bingenberger/leseflux:0.1.0 && docker tag ghcr.io/bingenberger/leseflux:0.1.0 leseflux:0.1.0-dev
+```
+<!-- /schulplattform:installation -->
+
 ## 1. Didaktischer Hintergrund
 
 ### Leseflüssigkeit als Lernziel
